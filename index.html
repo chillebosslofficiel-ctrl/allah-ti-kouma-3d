@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Allah Ti Kouma 3D • Gardiens Dégagés & Portes Libres</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: #0a0c14;
+      color: #f8fafc;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+      touch-action: none;
+    }
+    #scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+    /* Overlay caméra */
+    .cam-hud {
+      position: absolute; inset: 0; z-index: 6; pointer-events: none;
+      background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.015) 0 1px, transparent 1px 4px);
+    }
+    .rec-bar {
+      position: absolute; top: 8px; left: 10px;
+      display: flex; align-items: center; gap: 6px;
+      font-size: 10px; font-weight: 800; color: #f1f5f9;
+      background: rgba(0,0,0,0.58); padding: 3px 8px; border-radius: 6px;
+    }
+    .rec-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: #ef4444;
+      box-shadow: 0 0 8px #ef4444; animation: blink 1s infinite;
+    }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+    .cam-code {
+      position: absolute; top: 8px; right: 10px;
+      font-size: 10px; font-family: monospace; color: #fbbf24;
+      background: rgba(0,0,0,0.58); padding: 3px 8px; border-radius: 6px;
+    }
+
+    /* En-tête + profil compact */
+    .top-stack {
+      position: absolute; top: 32px; left: 8px; right: 8px; z-index: 10;
+      pointer-events: none; display: flex; flex-direction: column; gap: 4px;
+    }
+    .header-strip {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(8px);
+      border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 9px;
+      padding: 4px 8px; font-size: 10px; font-weight: 800;
+    }
+    .brand { color: #fbbf24; text-transform: uppercase; letter-spacing: 0.4px; }
+    .stats { display: flex; gap: 7px; }
+    .st-in { color: #4ade80; } .st-out { color: #f87171; } .st-q { color: #38bdf8; }
+
+    .profile-bar {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(10, 15, 28, 0.84); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 5px 8px;
+    }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 2px solid #fbbf24; background: linear-gradient(135deg, #ec4899, #7c3aed);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 900; overflow: hidden; flex-shrink: 0;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; display: none; }
+    .p-meta { flex: 1; min-width: 0; }
+    .p-user { font-size: 12px; font-weight: 900; color: #38bdf8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .p-msg { font-size: 10px; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .badges-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+    .flowers {
+      font-size: 10px; font-weight: 900; color: #fda4af;
+      background: rgba(244, 63, 94, 0.25); border: 1px solid rgba(244, 63, 94, 0.6);
+      padding: 2px 6px; border-radius: 7px;
+    }
+    .timer-pill {
+      font-size: 10px; font-weight: 900; color: #fde047;
+      background: rgba(234, 179, 8, 0.18); border: 1px solid rgba(234, 179, 8, 0.55);
+      padding: 1px 6px; border-radius: 7px; display: none;
+    }
+    .timer-pill.urgent { color: #fca5a5; border-color: #ef4444; background: rgba(239,68,68,0.28); }
+
+    /* Panneau YouTube repliable (la musique continue même replié) */
+    .yt-panel {
+      position: absolute; top: 126px; left: 8px; right: 8px; z-index: 13;
+      background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px);
+      border: 1px solid rgba(239, 68, 68, 0.55); border-radius: 10px;
+      padding: 7px; display: flex; flex-direction: column; gap: 6px;
+      max-height: 48dvh; overflow-y: auto;
+      transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.2s ease, border-width 0.2s ease;
+    }
+    .yt-panel.collapsed {
+      max-height: 0;
+      opacity: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      border-width: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .yt-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 800; color: #fca5a5; }
+    .yt-search-row { display: flex; gap: 5px; }
+    .yt-list { display: flex; flex-direction: column; gap: 4px; }
+    .yt-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 7px; padding: 5px 7px; font-size: 10px;
+    }
+    .yt-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f8fafc; font-weight: 700; }
+    .yt-play { background: #dc2626; padding: 4px 8px; border-radius: 6px; font-size: 10px; font-weight: 800; color: #fff; }
+    .yt-player-wrap {
+      border-radius: 8px; overflow: hidden; background: #000;
+      border: 1px solid rgba(255,255,255,0.12); display: none;
+    }
+    .yt-player-wrap.active { display: block; }
+    .yt-player-wrap iframe { width: 100%; height: 110px; border: 0; display: block; }
+    .yt-actions-row { display: flex; gap: 5px; align-items: center; }
+    .yt-ext-link {
+      flex: 1; display: none; text-align: center; font-size: 10px; font-weight: 800;
+      color: #fde047; background: rgba(239,68,68,0.22); padding: 5px;
+      border-radius: 6px; text-decoration: none;
+    }
+    .yt-ext-link.active { display: block; }
+    .yt-fallback-btn {
+      display: none; font-size: 10px; font-weight: 800; color: #fff;
+      background: #059669; padding: 5px 8px; border-radius: 6px;
+    }
+    .yt-fallback-btn.active { display: inline-block; }
+    .yt-hint { font-size: 9px; color: #cbd5e1; line-height: 1.3; }
+
+    /* Tampon de décision */
+    .stamp-layer {
+      position: absolute; inset: 0; z-index: 11; pointer-events: none;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .stamp {
+      opacity: 0; transform: scale(2.2) rotate(-18deg);
+      border: 4px solid currentColor; border-radius: 12px;
+      padding: 8px 18px; font-size: 20px; font-weight: 900;
+      letter-spacing: 2px; text-transform: uppercase;
+      background: rgba(9, 13, 22, 0.82);
+      transition: transform 0.2s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.15s;
+    }
+    .stamp.active { opacity: 1; transform: scale(1) rotate(-11deg); }
+    .stamp-in { color: #4ade80; } .stamp-out { color: #f87171; }
+    .stamp-sub { display: block; font-size: 10px; text-align: center; margin-top: 2px; letter-spacing: 1px; }
+
+    /* Barre de contrôle bas */
+    .bottom-bar {
+      position: absolute; bottom: 70px; left: 8px; right: 8px; z-index: 12;
+      background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 10px;
+      padding: 6px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .row { display: flex; gap: 5px; }
+    input {
+      flex: 1; min-width: 0; background: rgba(30, 41, 59, 0.92);
+      border: 1px solid #475569; border-radius: 7px; color: #fff;
+      padding: 5px 7px; font-size: 10px;
+    }
+    button {
+      border: none; border-radius: 7px; padding: 5px 8px;
+      font-size: 10px; font-weight: 800; color: #fff; cursor: pointer;
+    }
+    .b-msg { background: #2563eb; } .b-flw { background: #e11d48; }
+    .b-cam { background: #475569; } .b-yt { background: #dc2626; }
+    .b-voi { background: #059669; }
+    .ai-line {
+      font-size: 10px; color: #fde68a; text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene-canvas"></canvas>
+
+  <div class="cam-hud">
+    <div class="rec-bar"><span class="rec-dot"></span>REC <span id="cam-clock">00:00:00</span></div>
+    <div class="cam-code" id="cam-label">CAM-LIBRE • PORTAIL D'ENTRÉE</div>
+  </div>
+
+  <div class="top-stack">
+    <div class="header-strip">
+      <span class="brand">🏠 Allah Ti Kouma • 1C = 10🌸</span>
+      <div class="stats">
+        <span class="st-in">IN:<b id="s-in">0</b></span>
+        <span class="st-out">OUT:<b id="s-out">0</b></span>
+        <span class="st-q">FILE:<b id="s-q">0</b></span>
+      </div>
+    </div>
+
+    <div class="profile-bar">
+      <div class="avatar"><span id="av-init">--</span><img id="av-img" alt="Avatar"></div>
+      <div class="p-meta">
+        <div class="p-user" id="p-user">En attente d'un commentaire...</div>
+        <div class="p-msg" id="p-msg">Ex: « 2 coups porte 4 » ou « n'importe quelle porte »</div>
+      </div>
+      <div class="badges-right">
+        <div class="flowers" id="p-flowers">🌸 0/10</div>
+        <div class="timer-pill" id="p-timer">⏳ 20s</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barre YouTube repliable sans couper la musique -->
+  <div class="yt-panel collapsed" id="yt-panel">
+    <div class="yt-top">
+      <span>🎵 Musiques YouTube (par artiste)</span>
+      <button style="background:#334155;padding:3px 8px;" onclick="toggleYtPanel()">Replier ▾</button>
+    </div>
+    <div class="yt-search-row">
+      <input type="text" id="yt-artist-input" placeholder="Artiste ou lien/ID YouTube (ex: Døpelym)...">
+      <button class="b-yt" onclick="rechercherArtisteYouTube()">🔍 Chercher</button>
+    </div>
+    <div class="yt-hint">Astuce Erreur 153 : si l'aperçu local bloque l'embed YouTube, utilise « Ouvrir sur YouTube » ou « Ambiance / Beat » (reste actif même replié).</div>
+    <div class="yt-player-wrap" id="yt-player-wrap">
+      <iframe id="yt-iframe" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    </div>
+    <div class="yt-actions-row">
+      <a class="yt-ext-link" id="yt-ext-link" target="_blank" rel="noopener">↗ Ouvrir sur YouTube</a>
+      <button class="yt-fallback-btn" id="yt-fallback-btn" onclick="toggleAmbianceAudio()">🎧 Ambiance / Beat</button>
+    </div>
+    <div class="yt-list" id="yt-list"></div>
+  </div>
+
+  <div class="stamp-layer">
+    <div class="stamp" id="stamp-box">
+      <span id="stamp-title">ENTRÉ</span>
+      <span class="stamp-sub" id="stamp-sub">VALIDÉ</span>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <div class="row">
+      <input type="text" id="in-user" placeholder="Pseudo (ex: karim_bf)">
+      <input type="text" id="in-msg" placeholder="Ex: 1 coup porte 3 — ou : n'importe quelle porte">
+    </div>
+    <div class="row">
+      <button class="b-msg" onclick="simulerCommentaire()">💬 Msg</button>
+      <button class="b-flw" onclick="simulerFleurs(10)">🌸 +10</button>
+      <button class="b-cam" onclick="changerCamera()">📷 Vue</button>
+      <button class="b-yt" onclick="toggleYtPanel()">🎵 YouTube</button>
+      <button class="b-voi" id="btn-voice" onclick="toggleVoix()">🔊</button>
+    </div>
+    <div class="ai-line" id="ai-line">Gardiens dégagés du mur • Choix libre de la porte (1 à 10)</div>
+  </div>
+
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // --- 1. HORLOGE ---
+    const t0 = Math.floor(Date.now() / 1000);
+    setInterval(() => {
+      const e = Math.floor(Date.now() / 1000) - t0;
+      const f = (n) => String(n).padStart(2, '0');
+      document.getElementById('cam-clock').textContent = `${f(Math.floor(e/3600))}:${f(Math.floor((e%3600)/60))}:${f(e%60)}`;
+    }, 1000);
+
+    // --- 2. YOUTUBE REPLIABLE + GÉNÉRATEUR DE BEAT LOCAL (SANS ERREUR 153) ---
+    let audioCtx = null, beatInterval = null, beatPlaying = false;
+    function toggleAmbianceAudio() {
+      if (beatPlaying) {
+        clearInterval(beatInterval); beatInterval = null; beatPlaying = false;
+        document.getElementById('yt-fallback-btn').textContent = '🎧 Ambiance / Beat';
+        document.getElementById('ai-line').textContent = '⏹ Ambiance / Beat arrêtée';
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      beatPlaying = true;
+      document.getElementById('yt-fallback-btn').textContent = '⏹ Stop Beat';
+      document.getElementById('ai-line').textContent = '🎧 Beat actif (reste lancé même replié)';
+
+      const notes = [110, 110, 146.83, 130.81, 98, 98, 130.81, 123.47];
+      let step = 0;
+      beatInterval = setInterval(() => {
+        if (!audioCtx || !beatPlaying) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = step % 2 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(notes[step % notes.length], now);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.23);
+        step++;
+      }, 280);
+    }
+    window.toggleAmbianceAudio = toggleAmbianceAudio;
+
+    function extraireVideoIdYouTube(texte) {
+      const m1 = texte.match(/(?:v=|\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+      if (m1) return m1[1];
+      if (/^[A-Za-z0-9_-]{11}$/.test(texte.trim())) return texte.trim();
+      return null;
+    }
+
+    const catalogueArtistes = {
+      'niska': [
+        { titre: 'Niska - Bâtiment', videoId: '7v8x0o0Q9hE' },
+        { titre: 'Niska - Réseaux', videoId: 'p0292k41l7I' },
+        { titre: 'Niska - Medellin', videoId: 'k7e2X9m7N1c' }
+      ],
+      'himra': [
+        { titre: 'Himra - Yorobo Drill', videoId: '8p8v2m9Q4kE' },
+        { titre: 'Himra - Congo', videoId: '3x4y5z6A7bC' }
+      ],
+      'floby': [
+        { titre: 'Floby - M’nonga', videoId: '1a2b3c4D5eF' },
+        { titre: 'Floby - Wend Konta', videoId: '6g7h8i9J0kL' }
+      ],
+      'dopelym': [
+        { titre: 'Døpelym - Guala', videoId: '2m3n4o5P6qR' },
+        { titre: 'Døpelym - Nobody', videoId: '7s8t9u0V1wX' }
+      ]
+    };
+
+    function renderYtTracks(tracks, artistQuery) {
+      const listEl = document.getElementById('yt-list');
+      listEl.innerHTML = '';
+      tracks.forEach((tr) => {
+        const row = document.createElement('div');
+        row.className = 'yt-item';
+        const span = document.createElement('span');
+        span.className = 'yt-title';
+        span.textContent = tr.titre;
+        const btn = document.createElement('button');
+        btn.className = 'yt-play';
+        btn.textContent = '▶ Lire';
+        btn.onclick = () => jouerSonYouTube(tr);
+        row.appendChild(span);
+        row.appendChild(btn);
+        listEl.appendChild(row);
+      });
+      document.getElementById('ai-line').textContent = `🎵 ${tracks.length} son(s) pour « ${artistQuery} »`;
+    }
+
+    function jouerSonYouTube(track) {
+      const wrap = document.getElementById('yt-player-wrap');
+      const iframe = document.getElementById('yt-iframe');
+      const extLink = document.getElementById('yt-ext-link');
+      const fbBtn = document.getElementById('yt-fallback-btn');
+      wrap.classList.add('active');
+      iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(track.videoId)}?autoplay=1&playsinline=1&rel=0`;
+      extLink.href = `https://www.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`;
+      extLink.classList.add('active');
+      fbBtn.classList.add('active');
+      document.getElementById('ai-line').textContent = `▶ ${track.titre} • Repliable sans couper le son`;
+    }
+
+    window.toggleYtPanel = () => {
+      const panel = document.getElementById('yt-panel');
+      panel.classList.toggle('collapsed');
+      if (!panel.classList.contains('collapsed') && document.getElementById('yt-list').children.length === 0) {
+        renderYtTracks(catalogueArtistes.dopelym, 'Døpelym');
+      }
+    };
+
+    window.rechercherArtisteYouTube = () => {
+      const raw = document.getElementById('yt-artist-input').value.trim();
+      const vid = extraireVideoIdYouTube(raw);
+      if (vid) {
+        const customTrack = { titre: `YouTube (${vid})`, videoId: vid };
+        renderYtTracks([customTrack], vid);
+        jouerSonYouTube(customTrack);
+        return;
+      }
+      const key = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const artistLabel = raw || 'Artiste';
+      if (catalogueArtistes[key]) {
+        renderYtTracks(catalogueArtistes[key], artistLabel);
+        return;
+      }
+      renderYtTracks([
+        { titre: `${artistLabel} - Clip Officiel`, videoId: 'jfKfPfyJRdk' },
+        { titre: `${artistLabel} - Live / Freestyle`, videoId: '5qap5aO4i9A' },
+        { titre: `${artistLabel} - Mix & Sons`, videoId: '4xDzrJKXOOY' }
+      ], artistLabel);
+    };
+
+    // --- 3. SCÈNE 3D : GARDIENS DÉGAGÉS DU MUR & 10 PORTES LIBRES ---
+    const canvas = document.getElementById('scene-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111728);
+    scene.fog = new THREE.FogExp2(0x111728, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 220);
+    let camTarget = new THREE.Vector3(0, 1.4, 8.5);
+    let camYaw = 0.0, camPitch = 0.46, camDist = 14.0;
+
+    function updateCameraFromOrbit() {
+      camPitch = Math.max(0.18, Math.min(1.25, camPitch));
+      camDist = Math.max(6.5, Math.min(34.0, camDist));
+      const horiz = Math.cos(camPitch) * camDist;
+      camera.position.set(
+        camTarget.x + Math.sin(camYaw) * horiz,
+        camTarget.y + Math.sin(camPitch) * camDist,
+        camTarget.z + Math.cos(camYaw) * horiz
+      );
+      camera.lookAt(camTarget);
+    }
+    updateCameraFromOrbit();
+
+    const camPresets = [
+      { label: 'CAM-01 • PORTAIL D\'ENTRÉE', target: new THREE.Vector3(0, 1.4, 8.5), yaw: 0.0, pitch: 0.46, dist: 14.0 },
+      { label: 'CAM-02 • VUE D\'ENSEMBLE COUR', target: new THREE.Vector3(0, 1.3, 1.5), yaw: 0.0, pitch: 0.65, dist: 22.0 },
+      { label: 'CAM-03 • ALLÉE DES 10 PORTES', target: new THREE.Vector3(0, 1.3, -1.5), yaw: -0.32, pitch: 0.52, dist: 15.0 }
+    ];
+    let camIdx = 0;
+    window.changerCamera = () => {
+      camIdx = (camIdx + 1) % camPresets.length;
+      const p = camPresets[camIdx];
+      camTarget.copy(p.target); camYaw = p.yaw; camPitch = p.pitch; camDist = p.dist;
+      document.getElementById('cam-label').textContent = p.label;
+      updateCameraFromOrbit();
+    };
+
+    let isDragging = false, lastX = 0, lastY = 0, pinchStartDist = 0, pinchStartCamDist = camDist;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' && !e.isPrimary) return;
+      isDragging = true; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      camYaw -= dx * 0.008; camPitch += dy * 0.007;
+      document.getElementById('cam-label').textContent = `CAM-LIBRE • YAW ${Math.round((camYaw*180/Math.PI)%360)}°`;
+      updateCameraFromOrbit();
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; });
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        isDragging = false;
+        pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        pinchStartCamDist = camDist;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        camDist = pinchStartCamDist * (pinchStartDist / d);
+        updateCameraFromOrbit();
+      }
+    }, { passive: true });
+
+    scene.add(new THREE.HemisphereLight(0xffeedd, 0x1e293b, 0.95));
+    const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    dirLight.position.set(12, 22, 16); dirLight.castShadow = true; scene.add(dirLight);
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ color: 0x1e2230, roughness: 0.92 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+    const courtyard = new THREE.Mesh(new THREE.PlaneGeometry(16.4, 19.5), new THREE.MeshStandardMaterial({ color: 0x31364a, roughness: 0.85 }));
+    courtyard.rotation.x = -Math.PI / 2; courtyard.position.set(0, 0.005, 1.75); courtyard.receiveShadow = true; scene.add(courtyard);
+
+    const walkway = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 28.0), new THREE.MeshStandardMaterial({ color: 0x474e68, roughness: 0.72 }));
+    walkway.rotation.x = -Math.PI / 2; walkway.position.set(0, 0.015, 6.0); walkway.receiveShadow = true; scene.add(walkway);
+
+    // Clôture complète autour de la cour + porte devant (z = 11.5)
+    const GATE_Z = 11.5;
+    const fenceWallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+    const fenceCapMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.4 });
+    function ajouterMurCloture(x, z, w, h, d) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fenceWallMat);
+      m.position.set(x, h / 2, z); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.08, d + 0.06), fenceCapMat);
+      cap.position.set(x, h + 0.04, z); scene.add(cap);
+    }
+    ajouterMurCloture(-8.2, 1.75, 0.35, 1.85, 19.6);
+    ajouterMurCloture(8.2, 1.75, 0.35, 1.85, 19.6);
+    ajouterMurCloture(0, -8.0, 16.75, 1.85, 0.35);
+    ajouterMurCloture(-5.1, GATE_Z, 6.2, 1.85, 0.35);
+    ajouterMurCloture(5.1, GATE_Z, 6.2, 1.85, 0.35);
+
+    function creerPancarteTexture(title, line2) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 8; ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
+      ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 34px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(title, c.width / 2, 68);
+      ctx.fillStyle = '#fda4af'; ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.fillText(line2, c.width / 2, 124);
+      const tex = new THREE.CanvasTexture(c); tex.needsUpdate = true; return tex;
+    }
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 1.55, 0.14),
+      new THREE.MeshBasicMaterial({ map: creerPancarteTexture('ALLAH TI KOUMA', '1 COUP = 10 🌸 • PORTES 1-10') })
+    );
+    signBoard.position.set(0, 3.65, GATE_Z); scene.add(signBoard);
+    [-1.95, 1.95].forEach((xP) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.65, 8), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+      post.position.set(xP, 1.82, GATE_Z); scene.add(post);
+    });
+
+    // --- 4. BADGE 3D LOGO + @PSEUDO ---
+    const avatarColors = ['#ec4899', '#8b5cf6', '#06b6d4', '#f59e0b', '#10b981', '#ef4444'];
+    function createBadgeSprite(scaleX = 2.75, scaleY = 0.8) {
+      const c = document.createElement('canvas'); c.width = 440; c.height = 128;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+      sp.scale.set(scaleX, scaleY, 1); sp.visible = false; scene.add(sp);
+      return { c, ctx, tex, sp };
+    }
+    function paintBadge(b, pseudo, subText, accentColor = '#fbbf24', loadedImg = null) {
+      const clean = (pseudo || 'client').replace(/^@/, '');
+      const colorIdx = clean.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % avatarColors.length;
+      const { ctx, tex } = b;
+      ctx.clearRect(0, 0, b.c.width, b.c.height);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.beginPath(); ctx.roundRect(8, 10, 424, 108, 22); ctx.fill();
+      ctx.strokeStyle = accentColor; ctx.lineWidth = 4; ctx.stroke();
+
+      const cx = 66, cy = 64, r = 38;
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
+      if (loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0) {
+        ctx.drawImage(loadedImg, cx - r, cy - r, r * 2, r * 2);
+      } else {
+        ctx.fillStyle = avatarColors[colorIdx]; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(clean.slice(0, 2).toUpperCase(), cx, cy + 1);
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.fillText(`@${clean.slice(0, 15)}`, 118, 52);
+      ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText(subText.slice(0, 26), 118, 90);
+      tex.needsUpdate = true;
+    }
+    function updateBadgeWithUrl(b, pseudo, subText, accentColor, avatarUrl) {
+      if (avatarUrl && /^https?:\/\//i.test(avatarUrl)) {
+        const tmp = new Image(); tmp.crossOrigin = 'anonymous';
+        tmp.onload = () => paintBadge(b, pseudo, subText, accentColor, tmp);
+        tmp.onerror = () => paintBadge(b, pseudo, subText, accentColor, null);
+        tmp.src = avatarUrl;
+      } else {
+        paintBadge(b, pseudo, subText, accentColor, null);
+      }
+    }
+    const headBadge = createBadgeSprite(2.75, 0.8);
+
+    // --- 5. PERSONNAGES ---
+    const clientPalettes = [
+      { top: 0x22c55e, bottom: 0x1e293b, skin: 0x6b3e26, hair: 0x111111 },
+      { top: 0x3b82f6, bottom: 0x0f172a, skin: 0x4a2c18, hair: 0x1f2937 },
+      { top: 0xf59e0b, bottom: 0x292524, skin: 0x8d5524, hair: 0x09090b },
+      { top: 0xa855f7, bottom: 0x1e1b4b, skin: 0x5c3824, hair: 0x171717 },
+      { top: 0xef4444, bottom: 0x111827, skin: 0x7c4a2d, hair: 0x1c1917 },
+      { top: 0x06b6d4, bottom: 0x1e293b, skin: 0x3d2314, hair: 0x0f172a }
+    ];
+
+    function creerPersonnage({ role = 'woman', topColor = 0xec4899, bottomColor = 0x1e293b, skinColor = 0x6b3e26, hairColor = 0x121212 }) {
+      const root = new THREE.Group();
+      const bodyPivot = new THREE.Group(); root.add(bodyPivot);
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.55 });
+      const topMat = new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.45 });
+      const bottomMat = new THREE.MeshStandardMaterial({ color: bottomColor, roughness: 0.65 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.7 });
+      const isFemaleStyle = (role === 'woman');
+
+      if (role === 'woman') {
+        const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.30, 0.42, 16), bottomMat);
+        skirt.position.y = 0.86; skirt.castShadow = true; bodyPivot.add(skirt);
+      } else {
+        const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.22), bottomMat);
+        pelvis.position.y = 0.88; bodyPivot.add(pelvis);
+      }
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(isFemaleStyle ? 0.21 : 0.25, isFemaleStyle ? 0.16 : 0.21, 0.52, 16), topMat);
+      torso.position.y = 1.24; torso.castShadow = true; bodyPivot.add(torso);
+      if (role === 'guard') {
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16), new THREE.MeshStandardMaterial({ color: 0xfbbf24 }));
+        belt.position.y = 0.99; bodyPivot.add(belt);
+      }
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.16, 12), skinMat);
+      neck.position.y = 1.56; bodyPivot.add(neck);
+      const headGroup = new THREE.Group(); headGroup.position.set(0, 1.78, 0); bodyPivot.add(headGroup);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 20, 20), skinMat);
+      head.scale.set(0.92, 1.08, 0.94); head.castShadow = true; headGroup.add(head);
+      const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+      hairTop.position.set(0, 0.03, -0.02); headGroup.add(hairTop);
+      if (isFemaleStyle) {
+        const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.30, 6, 12), hairMat);
+        backHair.position.set(0, -0.08, -0.15); headGroup.add(backHair);
+      }
+      if (role === 'guard') {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.09, 16), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+        cap.position.set(0, 0.18, 0.01); headGroup.add(cap);
+      }
+      [-0.068, 0.068].forEach((xEye) => {
+        const w = new THREE.Mesh(new THREE.SphereGeometry(0.030, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        w.scale.set(1.2, 0.72, 0.5); w.position.set(xEye, 0.02, 0.19); headGroup.add(w);
+        const i = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 8), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+        i.position.set(xEye, 0.02, 0.205); headGroup.add(i);
+      });
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.016, 0.02), new THREE.MeshBasicMaterial({ color: role === 'woman' ? 0xbe123c : 0x3b0d11 }));
+      mouth.position.set(0, -0.075, 0.195); headGroup.add(mouth);
+
+      const mkArm = (side) => {
+        const p = new THREE.Group(); p.position.set(side * (isFemaleStyle ? 0.24 : 0.29), 1.44, 0);
+        const a = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.36, 6, 10), skinMat);
+        a.position.y = -0.22; p.add(a); bodyPivot.add(p); return p;
+      };
+      const leftArmPivot = mkArm(-1), rightArmPivot = mkArm(1);
+
+      const mkLeg = (side) => {
+        const p = new THREE.Group(); p.position.set(side * 0.10, 0.76, 0);
+        const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.46, 6, 10), role === 'woman' ? skinMat : bottomMat);
+        l.position.y = -0.29; p.add(l);
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.22), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+        shoe.position.set(0, -0.68, 0.04); p.add(shoe); root.add(p); return p;
+      };
+      const leftLegPivot = mkLeg(-1), rightLegPivot = mkLeg(1);
+
+      return { root, bodyPivot, headGroup, mouth, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, walkPhase: Math.random() * 6, isMoving: false, isTalking: false };
+    }
+
+    function appliquerLookClient(perso, palette) {
+      perso.bodyPivot.traverse((obj) => {
+        if (obj.isMesh && obj.material && obj.material.color) {
+          if (obj.geometry.type === 'CylinderGeometry' && obj.position.y > 1.0 && obj.position.y < 1.5) obj.material.color.setHex(palette.top);
+          else if (obj.geometry.type === 'BoxGeometry' && obj.position.y < 1.0) obj.material.color.setHex(palette.bottom);
+          else if (obj.geometry.type === 'SphereGeometry' && obj.scale.y > 1.0) obj.material.color.setHex(palette.skin);
+        }
+      });
+    }
+
+    function animer(p, dt, now) {
+      if (!p.root.visible) return;
+      if (p.isMoving) {
+        p.walkPhase += dt * 10;
+        const s = Math.sin(p.walkPhase) * 0.6;
+        p.leftLegPivot.rotation.x = s; p.rightLegPivot.rotation.x = -s;
+        p.leftArmPivot.rotation.x = -s * 0.7; p.rightArmPivot.rotation.x = s * 0.7;
+        p.bodyPivot.position.y = Math.abs(Math.cos(p.walkPhase)) * 0.05;
+      } else {
+        p.leftLegPivot.rotation.x *= 0.8; p.rightLegPivot.rotation.x *= 0.8;
+        p.leftArmPivot.rotation.x *= 0.8; p.rightArmPivot.rotation.x *= 0.8;
+        p.bodyPivot.position.y *= 0.8;
+      }
+      p.mouth.scale.y = p.isTalking ? 1 + Math.abs(Math.sin(now * 0.02)) * 2.1 : 1;
+    }
+
+    // --- 6. LES 10 PORTES (1 À 10) ---
+    const womenEntries = [];
+    const outfitTops = [0xf43f5e, 0xe879f9, 0xfb923c, 0xa855f7, 0x38bdf8];
+    for (let i = 0; i < 10; i++) {
+      const doorNumber = i + 1;
+      const side = i < 5 ? -1 : 1;
+      const idx = i % 5;
+      const x = side * 6.0, z = 4.2 - idx * 2.4;
+      const isDoor10 = (doorNumber === 10);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.3, 1.9), new THREE.MeshStandardMaterial({ color: isDoor10 ? 0x581c87 : 0x3f3f46, roughness: 0.75 }));
+      wall.position.set(x, 1.15, z); wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
+
+      const woman = creerPersonnage({ role: 'woman', topColor: outfitTops[i % outfitTops.length], bottomColor: isDoor10 ? 0xbe123c : 0x1e1b4b });
+      const wx = x - side * 1.65, wz = z + 0.15;
+      woman.root.position.set(wx, 0, wz); woman.root.rotation.y = -side * Math.PI * 0.45;
+      scene.add(woman.root);
+      // Point d'approche devant la porte avant d'entrer
+      womenEntries.push({ doorNumber, woman, x: wx, z: wz, approachX: side * 2.4, approachZ: z + 0.15, side });
+    }
+
+    // --- 7. GARDIENS DÉGAGÉS DU MUR (z = GATE_Z + 0.95) & BARRIÈRE ---
+    const guardL = creerPersonnage({ role: 'guard', topColor: 0x1e293b, bottomColor: 0x0f172a });
+    guardL.root.position.set(-2.35, 0, GATE_Z + 0.95); guardL.root.rotation.y = Math.PI; scene.add(guardL.root);
+
+    const guardR = creerPersonnage({ role: 'guard', topColor: 0x1e293b, bottomColor: 0x0f172a });
+    guardR.root.position.set(2.35, 0, GATE_Z + 0.95); guardR.root.rotation.y = Math.PI; scene.add(guardR.root);
+
+    const barrierPivot = new THREE.Group();
+    barrierPivot.position.set(-1.75, 1.0, GATE_Z);
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.12, 0.12), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    pole.position.x = 1.75; barrierPivot.add(pole); scene.add(barrierPivot);
+
+    const OUTSIDE_START_Z = 16.5;
+    const OUTSIDE_STOP_Z = 13.4;
+    const client = creerPersonnage({ role: 'client', ...clientPalettes[0] });
+    client.root.position.set(0, 0, OUTSIDE_START_Z); client.root.rotation.y = Math.PI;
+    scene.add(client.root);
+
+    const lineSlots = [];
+    for (let s = 0; s < 5; s++) {
+      const p = creerPersonnage({ role: 'client', ...clientPalettes[(s + 1) % clientPalettes.length] });
+      p.root.visible = false; p.root.rotation.y = Math.PI; scene.add(p.root);
+      const badge = createBadgeSprite(2.1, 0.62);
+      lineSlots.push({ perso: p, badge, targetZ: OUTSIDE_STOP_Z + 1.4 + s * 1.15, targetX: 0 });
+    }
+
+    function syncVisualQueue(queueItems) {
+      for (let s = 0; s < lineSlots.length; s++) {
+        const slot = lineSlots[s];
+        const qItem = queueItems[s];
+        if (!qItem) { slot.perso.root.visible = false; slot.badge.sp.visible = false; continue; }
+        slot.perso.root.visible = true;
+        appliquerLookClient(slot.perso, clientPalettes[(s + 1) % clientPalettes.length]);
+        slot.targetZ = OUTSIDE_STOP_Z + 1.4 + s * 1.15;
+        slot.targetX = 0;
+        slot.badge.sp.visible = true;
+        updateBadgeWithUrl(slot.badge, qItem.user, `« ${(qItem.comment || '').slice(0, 18)} »`, '#38bdf8', qItem.avatarUrl);
+      }
+    }
+
+    // --- 8. EXTRACTION DES COUPS ET DU NUMÉRO DE PORTE (1 À 10) ---
+    function extraireCoupsDemandes(texte) {
+      const low = texte.toLowerCase();
+      const m = low.match(/\b([1-9])\s*coup/);
+      if (m) return { asked: true, coups: parseInt(m[1], 10) };
+      const words = { deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9 };
+      for (const [w, n] of Object.entries(words)) {
+        if (new RegExp(`\\b${w}\\s*coup`).test(low)) return { asked: true, coups: n };
+      }
+      if (/\b(un|1)\s*coup\b/.test(low)) return { asked: true, coups: 1 };
+      return { asked: false, coups: 1 };
+    }
+
+    function extrairePorteDemandee(texte) {
+      const low = texte.toLowerCase();
+      const m = low.match(/\bporte\s*(?:n[°o]?\s*)?(10|[1-9])\b/) || low.match(/\b(10|[1-9])\s*(?:ème|eme|e)?\s*porte\b/);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (num >= 1 && num <= 10) return { doorNumber: num, randomPick: false };
+      }
+      return { doorNumber: Math.floor(Math.random() * 10) + 1, randomPick: true };
+    }
+
+    let lastReply = '';
+    function pickUnique(arr) {
+      let c = arr[Math.floor(Math.random() * arr.length)];
+      if (arr.length > 1 && c === lastReply) c = arr[(arr.indexOf(c) + 1) % arr.length];
+      lastReply = c; return c;
+    }
+
+    window.demanderIAExterne = async function(question, contexte) { return null; };
+
+    async function genererReponseIntelligente(pseudo, msg, coupInfo, doorInfo, neededFlowers, currentFlowers) {
+      const external = await window.demanderIAExterne(msg, { pseudo, doorNumber: doorInfo.doorNumber, neededFlowers, currentFlowers });
+      if (external) return external;
+      const t = msg.toLowerCase().trim();
+      const porteTxt = doorInfo.randomPick ? `porte ${doorInfo.doorNumber} au choix` : `porte ${doorInfo.doorNumber}`;
+      if (coupInfo.asked || /\b(fleur|rose|tarif|prix|combien|entrer|entrée|porte|payer|ouvrir)\b/.test(t)) {
+        const manque = Math.max(0, neededFlowers - currentFlowers);
+        if (manque > 0) return pickUnique([
+          `Pour ${coupInfo.coups} coup${coupInfo.coups > 1 ? 's' : ''} (${porteTxt}), il faut ${neededFlowers} fleurs ; il t'en manque ${manque}.`,
+          `Un coup vaut dix fleurs : pose ${neededFlowers} fleurs pour ${porteTxt} (manque ${manque}).`
+        ]);
+        return `Tes ${neededFlowers} fleurs sont validées, direction la ${porteTxt}.`;
+      }
+      if (/\b(endroit|lieu|ici|fille|femme|meuf|porte|maison|clôture|cloture|quartier|cour)\b/.test(t)) {
+        return pickUnique([
+          `Ici c'est Allah Ti Kouma @${pseudo} : tu choisis la porte que tu veux (1 à 10) dès que les fleurs sont là.`,
+          `C'est clôturé @${pseudo}, porte ${doorInfo.doorNumber} dispo dès validation des fleurs.`
+        ]);
+      }
+      if (/^(bonjour|salut|cc|coucou|bonsoir|yo|wesh|ça va|ca va|comment ça va)\b/.test(t) && t.length < 35) {
+        return pickUnique([
+          `Salut @${pseudo}, ça va tranquillement et toi ? Quelle porte tu vises ?`,
+          `Bonsoir @${pseudo}, tout est calme ici. Dis ce que tu veux.`
+        ]);
+      }
+      if (/\b(nul|idiot|bête|bete|moche|ment|menteur|fake|con|imbécile|ta gueule|prostitu)\b/.test(t)) {
+        return pickUnique([
+          `Parle posément @${pseudo}, garde ton calme devant la porte.`,
+          `Eh @${pseudo}, reste tranquille et dis clairement ce que tu veux.`
+        ]);
+      }
+      return pickUnique([
+        `Tu dis « ${msg} » @${pseudo} : chacun a son avis, toi tu en penses quoi ?`,
+        `Bien reçu @${pseudo} sur « ${msg} ». Tu veux dire autre chose ?`
+      ]);
+    }
+
+    // --- 9. VOIX MASCULINE ---
+    let voiceEnabled = true;
+    function getMaleFrenchVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices();
+      return voices.find(v => /fr/i.test(v.lang) && /thomas|henri|paul|nicolas|antoine|jean|daniel|male|homme/i.test(v.name))
+          || voices.find(v => /fr/i.test(v.lang)) || null;
+    }
+    function speakMale(text, done) {
+      guardL.isTalking = true; guardR.isTalking = true;
+      const end = () => { guardL.isTalking = false; guardR.isTalking = false; done && done(); };
+      if (!voiceEnabled || !('speechSynthesis' in window)) { setTimeout(end, 1400); return; }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = getMaleFrenchVoice(); if (v) u.voice = v;
+      u.lang = 'fr-FR'; u.pitch = 0.82; u.rate = 1.03;
+      u.onend = end; u.onerror = end; window.speechSynthesis.speak(u);
+    }
+    window.toggleVoix = () => { voiceEnabled = !voiceEnabled; document.getElementById('btn-voice').textContent = voiceEnabled ? '🔊' : '🔇'; };
+
+    // --- 10. LOGIQUE D'ENTRÉE VERS LA PORTE CHOISIE (1 À 10) ---
+    const queue = [];
+    const flowersByUser = {};
+    let currentSession = null, isBusy = false, stats = { in: 0, out: 0 };
+    let waitTimer = null, waitSeconds = 20, waitResolved = false;
+    let targetPos = new THREE.Vector3(0, 0, OUTSIDE_START_Z);
+    let targetRotY = Math.PI, barrierOpenTarget = 0;
+
+    function showStamp(ok, sub) {
+      const box = document.getElementById('stamp-box');
+      document.getElementById('stamp-title').textContent = ok ? 'ENTRÉ • VALIDÉ' : 'CHASSÉ • REFUS';
+      document.getElementById('stamp-sub').textContent = sub;
+      box.className = 'stamp ' + (ok ? 'stamp-in' : 'stamp-out');
+      requestAnimationFrame(() => box.classList.add('active'));
+      setTimeout(() => box.classList.remove('active'), 1800);
+    }
+
+    function updateProfile(user, msg, curFlowers, needFlowers, avatarUrl, doorNum) {
+      const clean = user.replace(/^@/, '');
+      document.getElementById('p-user').textContent = `@${clean} • Porte ${doorNum}`;
+      document.getElementById('p-msg').textContent = `« ${msg} »`;
+      document.getElementById('p-flowers').textContent = `🌸 ${curFlowers}/${needFlowers}`;
+      document.getElementById('av-init').textContent = clean.slice(0, 2).toUpperCase();
+      const img = document.getElementById('av-img');
+      if (avatarUrl && /^https?:\/\//i.test(avatarUrl)) {
+        img.onload = () => { img.style.display = 'block'; document.getElementById('av-init').style.display = 'none'; };
+        img.onerror = () => { img.style.display = 'none'; document.getElementById('av-init').style.display = 'block'; };
+        img.src = avatarUrl;
+      } else {
+        img.style.display = 'none'; document.getElementById('av-init').style.display = 'block';
+      }
+    }
+
+    function moveClientTo(x, z, rotY, cb) {
+      targetPos.set(x, 0, z); targetRotY = rotY; client.isMoving = true;
+      const t = setInterval(() => {
+        if (Math.hypot(targetPos.x - client.root.position.x, targetPos.z - client.root.position.z) < 0.16) {
+          client.root.position.x = targetPos.x; client.root.position.z = targetPos.z;
+          client.isMoving = false; clearInterval(t); cb && cb();
+        }
+      }, 50);
+    }
+
+    function verifierEtEntrerSiPret() {
+      if (!currentSession || waitResolved) return;
+      const k = currentSession.user.toLowerCase();
+      const cur = flowersByUser[k] || 0;
+      const req = currentSession.neededFlowers;
+      updateBadgeWithUrl(headBadge, currentSession.user, `Porte ${currentSession.doorNumber} • 🌸 ${cur}/${req}`, cur >= req ? '#4ade80' : '#fbbf24', currentSession.avatarUrl);
+      document.getElementById('p-flowers').textContent = `🌸 ${cur}/${req}`;
+      if (cur < req) return;
+
+      waitResolved = true; clearInterval(waitTimer);
+      document.getElementById('p-timer').style.display = 'none';
+      flowersByUser[k] = cur - req;
+      stats.in++; document.getElementById('s-in').textContent = stats.in;
+      document.getElementById('p-flowers').textContent = `🌸 ${flowersByUser[k]}/${req}`;
+
+      const doorIdx = Math.max(0, Math.min(9, currentSession.doorNumber - 1));
+      const targetEntry = womenEntries[doorIdx];
+      const rep = `Validé ! Porte numéro ${targetEntry.doorNumber}, vas-y.`;
+      document.getElementById('ai-line').textContent = `🎙️ ${rep}`;
+      showStamp(true, `PORTE ${targetEntry.doorNumber} • ${req} 🌸 VALIDÉES`);
+      barrierOpenTarget = Math.PI * 0.45;
+
+      speakMale(rep, () => {
+        moveClientTo(0, targetEntry.approachZ, Math.PI, () => {
+          moveClientTo(targetEntry.approachX, targetEntry.approachZ, targetEntry.side < 0 ? -Math.PI / 2 : Math.PI / 2, () => {
+            moveClientTo(targetEntry.x, targetEntry.z, targetEntry.side < 0 ? -Math.PI / 2 : Math.PI / 2, () => {
+              client.root.visible = false; targetEntry.woman.root.visible = false; headBadge.sp.visible = false;
+              setTimeout(() => {
+                targetEntry.woman.root.visible = true; barrierOpenTarget = 0;
+                client.root.position.set(0, 0, OUTSIDE_START_Z); client.root.visible = true;
+                currentSession = null; processNext();
+              }, 1400 + currentSession.coups * 600);
+            });
+          });
+        });
+      });
+    }
+
+    function chasserJoueur() {
+      if (!currentSession || waitResolved) return;
+      const k = currentSession.user.toLowerCase();
+      const cur = flowersByUser[k] || 0;
+      const req = currentSession.neededFlowers;
+      if (cur >= req) { verifierEtEntrerSiPret(); return; }
+
+      waitResolved = true; clearInterval(waitTimer);
+      document.getElementById('p-timer').style.display = 'none';
+      barrierOpenTarget = 0;
+      stats.out++; document.getElementById('s-out').textContent = stats.out;
+      const rep = `Vingt secondes écoulées ! Pas de fleurs, tu restes dehors.`;
+      document.getElementById('ai-line').textContent = `🎙️ ${rep}`;
+      showStamp(false, `MANQUE ${req - cur} 🌸 • REFUS`);
+
+      speakMale(rep, () => {
+        moveClientTo(0, OUTSIDE_START_Z + 2.0, 0, () => {
+          headBadge.sp.visible = false;
+          setTimeout(() => {
+            client.root.position.set(0, 0, OUTSIDE_START_Z);
+            currentSession = null; processNext();
+          }, 500);
+        });
+      });
+    }
+
+    let paletteIndex = 0;
+    function processNext() {
+      syncVisualQueue(queue);
+      if (queue.length === 0) { isBusy = false; currentSession = null; headBadge.sp.visible = false; return; }
+      isBusy = true;
+      const item = queue.shift();
+      document.getElementById('s-q').textContent = queue.length;
+      syncVisualQueue(queue);
+
+      const coupInfo = extraireCoupsDemandes(item.comment);
+      const doorInfo = extrairePorteDemandee(item.comment);
+      const neededFlowers = coupInfo.coups * 10;
+      currentSession = {
+        user: item.user, coups: coupInfo.coups, coupAsked: coupInfo.asked,
+        doorNumber: doorInfo.doorNumber, randomDoor: doorInfo.randomPick,
+        neededFlowers, avatarUrl: item.avatarUrl
+      };
+      waitResolved = false;
+
+      paletteIndex = (paletteIndex + 1) % clientPalettes.length;
+      appliquerLookClient(client, clientPalettes[paletteIndex]);
+
+      const k = item.user.toLowerCase();
+      const cur = flowersByUser[k] || 0;
+      barrierOpenTarget = 0;
+      client.root.visible = true;
+      client.root.position.set(0, 0, OUTSIDE_START_Z); client.root.rotation.y = Math.PI;
+      headBadge.sp.visible = true;
+      updateBadgeWithUrl(headBadge, item.user, `Porte ${doorInfo.doorNumber} • 🌸 ${cur}/${neededFlowers}`, '#fbbf24', item.avatarUrl);
+      updateProfile(item.user, item.comment, cur, neededFlowers, item.avatarUrl, doorInfo.doorNumber);
+
+      moveClientTo(0, OUTSIDE_STOP_Z, Math.PI, async () => {
+        const rep = await genererReponseIntelligente(item.user, item.comment, coupInfo, doorInfo, neededFlowers, flowersByUser[k] || 0);
+        document.getElementById('ai-line').textContent = `🎙️ ${rep}`;
+        speakMale(rep, () => {
+          if ((flowersByUser[k] || 0) >= neededFlowers && coupInfo.asked) { verifierEtEntrerSiPret(); return; }
+          waitSeconds = 20;
+          const timerEl = document.getElementById('p-timer');
+          timerEl.style.display = 'block'; timerEl.className = 'timer-pill'; timerEl.textContent = `⏳ ${waitSeconds}s`;
+          waitTimer = setInterval(() => {
+            waitSeconds--; timerEl.textContent = `⏳ ${waitSeconds}s`;
+            if (waitSeconds <= 5) timerEl.classList.add('urgent');
+            if ((flowersByUser[k] || 0) >= neededFlowers && coupInfo.asked) verifierEtEntrerSiPret();
+            else if (waitSeconds <= 0) chasserJoueur();
+          }, 1000);
+        });
+      });
+    }
+
+    window.simulerCommentaire = () => {
+      const u = document.getElementById('in-user').value.trim() || ('client_' + Math.floor(Math.random() * 90 + 10));
+      const raw = document.getElementById('in-msg').value.trim() || '1 coup porte 4';
+      const urlMatch = raw.match(/https?:\/\/\S+/i);
+      queue.push({ user: u, comment: raw.replace(/https?:\/\/\S+/i, '').trim() || 'Salut !', avatarUrl: urlMatch ? urlMatch[0] : '' });
+      document.getElementById('s-q').textContent = queue.length; syncVisualQueue(queue);
+      if (!isBusy) processNext();
+    };
+
+    window.simulerFleurs = (nb) => {
+      const u = (currentSession ? currentSession.user : document.getElementById('in-user').value.trim()) || 'client_fleur';
+      const k = u.toLowerCase();
+      flowersByUser[k] = (flowersByUser[k] || 0) + nb;
+      if (currentSession && currentSession.user.toLowerCase() === k) {
+        currentSession.coupAsked = true; verifierEtEntrerSiPret();
+      } else {
+        document.getElementById('p-flowers').textContent = `🌸 ${flowersByUser[k]}/10`;
+      }
+    };
+
+    // --- 11. BOUCLE 3D ---
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05); lastTime = now;
+
+      if (client.isMoving && client.root.visible) {
+        const dx = targetPos.x - client.root.position.x, dz = targetPos.z - client.root.position.z;
+        const dist = Math.hypot(dx, dz), step = 3.5 * dt;
+        if (dist > 0.01) {
+          client.root.position.x += (dx / dist) * Math.min(step, dist);
+          client.root.position.z += (dz / dist) * Math.min(step, dist);
+        }
+      }
+      let dr = targetRotY - client.root.rotation.y;
+      while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
+      client.root.rotation.y += dr * Math.min(1, dt * 8);
+
+      if (headBadge.sp.visible && client.root.visible) {
+        headBadge.sp.position.set(client.root.position.x, 2.5, client.root.position.z);
+      }
+      lineSlots.forEach((slot) => {
+        if (!slot.perso.root.visible) return;
+        const dx = slot.targetX - slot.perso.root.position.x, dz = slot.targetZ - slot.perso.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.08) {
+          slot.perso.isMoving = true; const step = 3.2 * dt;
+          slot.perso.root.position.x += (dx / dist) * Math.min(step, dist);
+          slot.perso.root.position.z += (dz / dist) * Math.min(step, dist);
+        } else { slot.perso.isMoving = false; }
+        animer(slot.perso, dt, now);
+        if (slot.badge.sp.visible) slot.badge.sp.position.set(slot.perso.root.position.x, 2.38, slot.perso.root.position.z);
+      });
+
+      barrierPivot.rotation.z += (barrierOpenTarget - barrierPivot.rotation.z) * Math.min(1, dt * 7);
+      animer(client, dt, now); animer(guardL, dt, now); animer(guardR, dt, now);
+      womenEntries.forEach(({ woman }, i) => {
+        if (woman.root.visible) woman.bodyPivot.position.y = Math.sin(now * 0.003 + i) * 0.025;
+      });
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
